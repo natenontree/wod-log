@@ -542,7 +542,7 @@ h1,h2,h3{letter-spacing:0;font-weight:700}
 <div class="snack" id="snack"><span></span><button>Undo</button></div>
 
 <script>
-const APP_VERSION = 'v29';
+const APP_VERSION = 'v30';
 (() => {
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -650,7 +650,7 @@ const VERSIONS = {
   'candlestick': [['Tucked', 'Both legs tucked'], ['One leg', 'One leg tucked, one straight'], ['Straddle', 'Legs straddled'], ['Full', 'Full — legs straight']]
 };
 const versionsOf = x => VERSIONS[norm(x.name)] || null;
-function effV(x, k) { for (let j = k; j >= 0; j--) if (x.sets[j].v) return x.sets[j].v; return null; }
+function effV(x, k) { for (let j = k; j >= 0; j--) { if (x.sets[j].v) return x.sets[j].v; if (x.sets[j].ph && x.sets[j].ph.v) return x.sets[j].ph.v; } return null; }
 function schemeStr(x) {
   if (x.total != null && x.sets && x.sets.length === 1 && !x.complex) {
     const t = num(x.total || x.sets[0].r || 0), w = x.sets[0].w || 0;
@@ -814,9 +814,26 @@ function lastTime(name) {
   return null;
 }
 
+// reps shown greyed in set k: last time's reps for this set, else the set above
+function phR(x, k) { const s = x.sets[k], prev = x.sets[k - 1]; return (s.ph && s.ph.r) || (prev && (prev.r || (prev.ph && prev.ph.r))) || 0; }
+// new block's sets, pre-filled (as greyed placeholders) from the last time this exercise was logged
+function lastSets(name) {
+  const k = norm(name);
+  const list = [...sessions].filter(s => s.id !== editingId).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+  for (const s of list) for (const p of s.parts) if (p.kind === 'strength') for (const x of p.ex) if (norm(x.name) === k) { const lx = exLive(x); if (lx.sets.length) return { x, sets:lx.sets }; }
+  return null;
+}
+function seedPart(part) {
+  const x = part.ex[0], L = lastSets(x.name);
+  if (!L) return part;
+  if (L.x.impl) x.impl = L.x.impl;
+  if (L.x.bar != null) x.bar = L.x.bar;
+  x.sets = L.sets.map(st => ({ r:0, w:null, done:false, ph:{ r:st.r, w:st.w, ...(st.v ? { v:st.v } : {}), ...(st.cr ? { cr:st.cr.slice() } : {}) } }));
+  return part;
+}
 // weight of set k: its own value, else inherited from the set above; barbell starts at the empty bar
 function effW(x, k) {
-  for (let j = k; j >= 0; j--) { const w = x.sets[j].w; if (w != null && !(w === 0 && !x.sets[j].done && x.equip !== 'barbell')) return w; }
+  for (let j = k; j >= 0; j--) { const w = x.sets[j].w; if (w != null && !(w === 0 && !x.sets[j].done && x.equip !== 'barbell')) return w; const ph = x.sets[j].ph; if (ph && ph.w != null) return ph.w; }
   return x.equip === 'barbell' ? (x.bar ?? 20) : null;
 }
 const BWL = '<span class="bwl">Bodyweight</span>';
@@ -842,7 +859,7 @@ function strengthHTML(p, i) {
     const wTxt = V ? (s.v ? `<span class="vtxt">${esc(s.v)}</span>` : `<span class="dim vtxt">${esc(effV(x, k) || 'Pick')}</span>`) : E.noWeight ? '—' : own ? wLbl(x, s.w) : `<span class="dim">${wLbl(x, effW(x, k))}</span>`;
     return swWrap('set', `data-k="${k}"`, `<div class="srow ${s.done ? 'done' : ''}" data-k="${k}"><span class="sn">${k + 1}</span>
       <button class="wbtn ${V ? 'vbtn' : ''}" ${E.noWeight && !V ? 'disabled' : ''}>${wTxt}</button>
-      <button class="rin">${x.complex ? (s.cr ? s.cr.join('+') : `<span class="dim">${cxDefault(x, k).join('+')}</span>`) : s.r ? s.r : `<span class="dim">${prev && prev.r ? prev.r : '0'}</span>`}</button>
+      <button class="rin">${x.complex ? (s.cr ? s.cr.join('+') : `<span class="dim">${cxDefault(x, k).join('+')}</span>`) : s.r ? s.r : `<span class="dim">${phR(x, k) || '0'}</span>`}</button>
       <button class="tick" aria-label="Mark set done">✓</button></div>`);
   }).join('');
   return `<div class="card part sblock" data-p="${i}">
@@ -1397,7 +1414,7 @@ logEl.addEventListener('click', async e => {
       const s = x.sets[k], prev = x.sets[k - 1];
       if (!s.done) {
         if (x.complex && !s.cr) { s.cr = cxDefault(x, k); s.r = s.cr.reduce((a, b) => a + b, 0); }
-        if (!s.r && prev && prev.r) s.r = prev.r;
+        if (!s.r) s.r = phR(x, k);
         if (versionsOf(x)) { if (!s.v) s.v = effV(x, k); if (!s.v) { openVersions(pi, k); return; } s.w = 0; }
         else if (!E.noWeight && !(s.w != null && (s.w > 0 || s.set || x.equip === 'barbell'))) s.w = effW(x, k) ?? 0;
         if (!s.r) { openReps(pi, k); return; }
@@ -1573,7 +1590,7 @@ function openCondWeight(pi, j) {
 
 // ================= REPS PAD (strength sets) =================
 let rsh = null;
-const cxDefault = (x, k) => { for (let j = k; j >= 0; j--) if (x.sets[j].cr) return x.sets[j].cr.slice(); return x.complex.map(() => 1); };
+const cxDefault = (x, k) => { for (let j = k; j >= 0; j--) { if (x.sets[j].cr) return x.sets[j].cr.slice(); if (x.sets[j].ph && x.sets[j].ph.cr) return x.sets[j].ph.cr.slice(); } return x.complex.map(() => 1); };
 function openComplexReps(pi, k) {
   const x = draft.parts[pi].ex[0];
   xsh = { pi, k, cr: cxDefault(x, k) };
@@ -1590,7 +1607,7 @@ function closeXS() { xsh = null; $('#xsheet').classList.remove('on'); document.b
 function openReps(pi, k) {
   const x = draft.parts[pi].ex[0], s = x.sets[k], prev = x.sets[k - 1];
   if (x.complex) return openComplexReps(pi, k);
-  openRepsFor(`${x.name} · Set ${k + 1}`, s.r || (prev && prev.r) || 0, x.unit, v => { x.sets[k].r = v; rerenderPart(pi); stashDraft(); });
+  openRepsFor(`${x.name} · Set ${k + 1}`, s.r || phR(x, k), x.unit, v => { x.sets[k].r = v; rerenderPart(pi); stashDraft(); });
 }
 function openRepsFor(title, val, unit, onSet) {
   rsh = { val, fresh: true, onSet };
@@ -1664,7 +1681,7 @@ function openWeight(pi, k) {
   openWeightFor(x, w == null ? 0 : w, `${x.name} · Set ${k + 1}`, v => {
     x.sets[k].w = v; x.sets[k].set = true;
     // later sets not yet ticked or set by hand follow this weight
-    for (let j = k + 1; j < x.sets.length; j++) if (!x.sets[j].done && !x.sets[j].set) x.sets[j].w = null;
+    for (let j = k + 1; j < x.sets.length; j++) if (!x.sets[j].done && !x.sets[j].set) { x.sets[j].w = null; if (x.sets[j].ph) delete x.sets[j].ph.w; }
     rerenderPart(pi); stashDraft();
     if (!x.sets[k].r) openReps(pi, k);  // straight on to reps
   });
@@ -1971,7 +1988,7 @@ const pickRow = (e, inCat) => `<button class="pick" data-pick="${esc(e.name)}"><
 
 function choose(item) {
   if (ed.mode === 'strength') {
-    draft.parts.push(strengthPart(item.name, item.equip, item.unit || 'reps', [0, 1, 2].map(() => ({ r:0, w:null, done:false }))));
+    draft.parts.push(seedPart(strengthPart(item.name, item.equip, item.unit || 'reps', [0, 1, 2].map(() => ({ r:0, w:null, done:false })))));
     closeEditor(); renderLog(); stashDraft(); scrollToPart(draft.parts.length - 1); return;
   }
   if (ed.mode === 'cond' && draft.parts[ed.pi] && draft.parts[ed.pi].v3) { const pi = ed.pi; closeEditor(); c3Add(pi, item); return; }
@@ -2135,7 +2152,7 @@ edEl.addEventListener('click', async e => {
     const equip = L.every(e => e.equip === L[0].equip) ? L[0].equip : (L.some(e => e.equip === 'barbell') ? 'barbell' : L[0].equip);
     const part = strengthPart(L.map(e => e.name).join(' + '), equip, 'reps', [0, 1, 2].map(() => ({ r:0, w:null, done:false })));
     part.ex[0].complex = L.map(e => e.name);
-    draft.parts.push(part);
+    draft.parts.push(seedPart(part));
     closeEditor(); renderLog(); stashDraft(); scrollToPart(draft.parts.length - 1); return;
   }
   const ne = t.closest('[data-neweq]');
