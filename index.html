@@ -199,6 +199,7 @@ svg.chart{width:100%;height:auto;display:block;margin-top:10px}
 .pad-top{height:72px;align-items:center!important}
 #wsVal{line-height:1}
 #wsheet{align-items:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+#wsBody{display:flow-root}
 #wsheet .wsheet{border-radius:20px;padding:14px 14px 14px;max-height:100%;overflow-y:auto}
 #wsheet .pad-top{height:58px}
 #wsheet #wsVal{font-size:48px}
@@ -343,7 +344,7 @@ h1,h2,h3{letter-spacing:0;font-weight:700}
 .ormbox b{font-size:16px}
 .ormbox.on{border-color:var(--accent)}
 .ormbox.on b{color:var(--accent)}
-.ormsrc{font-size:12px;color:var(--muted);line-height:1.35}
+.ormsrc{font-size:12px;color:var(--muted);line-height:1.35;min-height:calc(1.35em * 3)}
 .ormsrc .linkbtn{font-size:12px;color:var(--accent);padding:0}
 .pctnow{color:var(--text);font-weight:700}
 .pcts{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -542,7 +543,7 @@ h1,h2,h3{letter-spacing:0;font-weight:700}
 <div class="snack" id="snack"><span></span><button>Undo</button></div>
 
 <script>
-const APP_VERSION = 'v30';
+const APP_VERSION = 'v31';
 (() => {
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1692,7 +1693,16 @@ function openWeightFor(x, w0, title, onSet) {
   wsLoad(w0);
   $('#wsTitle').textContent = title;
   $('#wsheet').classList.add('on'); document.body.style.overflow = 'hidden';
-  renderWS();
+  sizeWS();
+}
+// fix the popup's height to its tallest tab so buttons never move while you use it
+function sizeWS() {
+  const body = $('#wsBody'), tab = wsh.tab, st = { pct:wsh.pct, maxEdit:wsh.maxEdit };
+  const tabs = wsh.x.equip === 'barbell' ? ['plates', 'pad'] : IMPL[wsh.x.equip] ? ['db', 'pad'] : ['pad'];
+  body.style.minHeight = ''; let h = 0;
+  tabs.forEach(t => { wsh.tab = t; renderWS(); h = Math.max(h, body.offsetHeight); });
+  wsh.tab = tab; Object.assign(wsh, st); renderWS();
+  body.style.minHeight = h + 'px';
 }
 function closeWS() { wsh = null; $('#wsheet').classList.remove('on'); document.body.style.overflow = ''; }
 function barSVG() {
