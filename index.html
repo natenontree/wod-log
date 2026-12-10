@@ -424,7 +424,8 @@ h1,h2,h3{letter-spacing:0;font-weight:700}
 .chint2{font-size:12px;color:#61656c}
 .cxchk{margin:10px 2px 0;font-weight:600;font-size:13px;gap:8px;color:var(--muted)}
 .cxchk input[type=checkbox]{transform:none;width:15px;height:15px;margin:0}
-#cxSel{position:sticky;top:-4px;z-index:3;background:var(--card);padding-bottom:4px}
+#cxSel{position:sticky;top:-4px;z-index:3;background:var(--card);padding:10px 0 6px}
+#cxSel .cxbar{margin-top:0}
 #cxSel:empty{padding:0}
 .cxbar{display:flex;align-items:center;gap:8px;background:var(--card2);border-radius:12px;padding:8px 8px 8px 12px;margin-top:8px}
 .cxlist{flex:1;font-size:13px;line-height:1.6}
@@ -546,7 +547,7 @@ h1,h2,h3{letter-spacing:0;font-weight:700}
 <div class="snack" id="snack"><span></span><button>Undo</button></div>
 
 <script>
-const APP_VERSION = 'v32';
+const APP_VERSION = 'v33';
 (() => {
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
