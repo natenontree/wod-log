@@ -547,7 +547,7 @@ h1,h2,h3{letter-spacing:0;font-weight:700}
 <div class="snack" id="snack"><span></span><button>Undo</button></div>
 
 <script>
-const APP_VERSION = 'v33';
+const APP_VERSION = 'v34';
 (() => {
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1245,6 +1245,14 @@ function rerenderPart(pi) {
   if (card) card.outerHTML = p.kind === 'strength' ? strengthHTML(p, pi) : condHTML(p, pi);
   const t = $('#sTitle'); if (t) t.placeholder = autoTitle(draft);
 }
+// open a past session from an exercise's history; back returns to that exercise
+async function openFromEx(id) {
+  const s = sessions.find(x => x.id === id); if (!s) return;
+  if (draft && draft.id !== id) { await closeSession('down'); if (draft) { showView('log'); return; } }
+  showView('log');
+  if (draft) { draft.back = 'exercises'; layerVisible(true); return; }
+  openSession(s); draft.back = 'exercises';
+}
 function openSession(s) {
   draft = s ? clone({ id:s.id, date:s.date, name:s.name || '', parts:normParts(clone(s.parts)), rpe:s.rpe || 7, notes:s.notes || '' }) : newDraft();
   draft.via = s ? 'right' : 'up';
@@ -1273,7 +1281,14 @@ async function closeSession(dir = 'right') {
   const via = d.via;
   draft = null; editingId = null; logMode = 'list'; clearStash();
   renderList();
-  animLayer(dir === 'down' ? 'a-downOut' : 'a-rightOut', () => { if (logMode === 'list') layerVisible(false); });
+  if (d.back === 'exercises' && $('#v-log').classList.contains('on')) {
+    // slide the session away to reveal the exercise it was opened from
+    renderExercises();
+    $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-exercises'));
+    $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === 'exercises'));
+    try { localStorage.setItem('wodlog.view', 'exercises'); } catch (e) {}
+  }
+  animLayer(dir === 'down' ? 'a-downOut' : 'a-rightOut', () => { if (logMode === 'list') layer().classList.add('hidden'); });
   if (!empty) setTimeout(() => { const f = idx.flags[s.id]; if (f && f.length) toast('🏆 New PR: ' + f[0]); }, 900);
 }
 
@@ -2313,7 +2328,7 @@ function renderExercises() {
         ${chartSVG(pts, { fmt: y => exMetric === 'volume' ? Math.round(y) : num(Math.round(y)), label: exMetric === 'weight' ? 'Heaviest weight per session (kg)' : exMetric === 'volume' ? `Total ${mainUnit[0]} per session` : 'Total kg moved per session' })}
       </div>
       <div class="card"><h2>Every time you did it</h2>
-        ${occ.map(o => `<div class="lrow"><div><div class="nm">${esc(o.scheme)}</div><div class="small">${fmtShort(o.date)} · ${esc(o.ctx)}</div></div><div class="big" style="font-size:20px">${num(o.reps)}<span class="small"> ${o.unit}</span></div></div>`).join('')}
+        ${occ.map(o => `<button class="lrow" data-osess="${esc(o.sid)}"><div><div class="nm">${esc(o.scheme)}</div><div class="small">${fmtShort(o.date)} · ${esc(o.ctx)}</div></div><div class="big" style="font-size:20px">${num(o.reps)}<span class="small"> ${o.unit}</span></div></button>`).join('')}
       </div>`;
     return;
   }
@@ -2324,6 +2339,7 @@ function renderExercises() {
 }
 $('#exView').addEventListener('click', e => {
   const r = e.target.closest('[data-ex]'); if (r) { exSel = r.dataset.ex; renderExercises(); window.scrollTo(0, 0); return; }
+  const os = e.target.closest('[data-osess]'); if (os) { openFromEx(os.dataset.osess); return; }
   if (e.target.closest('#exBack')) { exSel = null; renderExercises(); return; }
   const m = e.target.closest('[data-m]'); if (m) { exMetric = m.dataset.m; renderExercises(); }
 });
